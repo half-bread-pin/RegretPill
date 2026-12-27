@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Client\LocalSetup.cs" Link="LocalSetup.cs" />
+    <Compile Include="..\Client\MainThreadContext.cs" Link="Client\MainThreadContext.cs" />
+    <Reference Include="$(GameDir)\BepInEx\core\Mono.Cecil.dll" />
+    <ProjectReference Include="..\Server\RegretPill.Server.csproj" />
+    <Reference Include="$(RuntimeDir)\SPTarkov.Server.Core.dll;$(RuntimeDir)\SPTarkov.DI.dll;$(RuntimeDir)\SPTarkov.Common.dll;$(RuntimeDir)\SemanticVersioning.dll" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">E:\ETF_5</GameDir>
+    <RuntimeDir>$(GameDir)\SPT_Runtime</RuntimeDir>
+    <Version>1.0.0</Version>
+    <Authors>halfbreadpin</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 halfbreadpin</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/RegretPill/</PathMap>
+    <LangVersion>latest</LangVersion>
+    <DebugType>embedded</DebugType>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

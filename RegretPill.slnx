@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Client/RegretPill.csproj" />
+  <Project Path="Server/RegretPill.Server.csproj" />
+  <Project Path="Tests/RegretPill.Tests.csproj" />
+</Solution>

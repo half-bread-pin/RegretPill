@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>1.0.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Options.cs" />
+    <InternalsVisibleTo Include="RegretPill.Tests" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(RuntimeDir)\SPTarkov.Server.Core.dll;$(RuntimeDir)\SPTarkov.DI.dll;$(RuntimeDir)\SPTarkov.Common.dll;$(RuntimeDir)\SemanticVersioning.dll" Private="false" />
+  </ItemGroup>
+</Project>

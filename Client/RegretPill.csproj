@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RegretPill</AssemblyName>
+    <RootNamespace>RegretPill</RootNamespace>
+    <Nullable>disable</Nullable>
+    <!-- The game ships its own .NET 10 runtime; the plugin is a single DLL and needs no deps.json. -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <InteropDir>$(GameDir)\BepInEx\interop</InteropDir>
+    <SptPluginDir>$(GameDir)\BepInEx\plugins\sptushonka</SptPluginDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\Options.cs" />
+    <!-- BepInEx 6: BasePlugin, configuration, logging, IL2CPPChainloader, Il2CppInterop -->
+    <Reference Include="$(GameDir)\BepInEx\core\BepInEx.Core.dll;$(GameDir)\BepInEx\core\BepInEx.Unity.IL2CPP.dll;$(GameDir)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <!-- Il2CppInterop wrappers of the game and engine -->
+    <Reference Include="$(InteropDir)\Il2Cppmscorlib.dll;$(InteropDir)\Comfort.dll;$(InteropDir)\Diz.Jobs.dll;$(InteropDir)\Assembly-CSharp.dll;$(InteropDir)\UnityEngine.CoreModule.dll;$(InteropDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <!-- SPT client modules and the Configuration Manager bundled with SPT -->
+    <Reference Include="$(SptPluginDir)\SPTushonka.Common.dll;$(SptPluginDir)\SPTushonka.Reflection.dll;$(SptPluginDir)\ConfigurationManager\ConfigurationManager.dll" Private="false" />
+  </ItemGroup>
+</Project>
