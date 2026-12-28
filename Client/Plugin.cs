@@ -26,11 +26,11 @@ internal sealed class ConfigurationManagerAttributes
     public Action<ConfigEntryBase> CustomDrawer;
 }
 
-[BepInPlugin(Options.Id, "halfbreadpin-RegretPill", "1.0.0")]
+[BepInPlugin(Options.Id, "halfbreadpin-RegretPill", "1.0.1")]
 // Every await below captures the plugin's own MainThreadContext, whose queue the per-frame update
 // runs on the main thread. No SynchronizationContext installed by SPT or another plugin is relied on.
-[BepInDependency("com.sptushonka.core", "5.0.0")]
-[BepInDependency("com.sptushonka.singleplayer", "5.0.0")]
+[BepInDependency("com.sptushonka.core", ">=5.0.0 <=5.0.1")]
+[BepInDependency("com.sptushonka.singleplayer", ">=5.0.0 <=5.0.1")]
 [BepInDependency(Manager.GUID)]
 public sealed class Plugin : BasePlugin
 {
@@ -88,7 +88,7 @@ public sealed class Plugin : BasePlugin
         if (chainloader == null || !chainloader.Plugins.TryGetValue(Manager.GUID, out var plugin) ||
             !(plugin.Instance is Manager configManager))
         {
-            Log.LogError("SPT Configuration Manager is unavailable. Check your SPT 5.0.0 installation.");
+            Log.LogError("SPT Configuration Manager is unavailable. Check your SPT installation.");
             return;
         }
         manager = configManager;

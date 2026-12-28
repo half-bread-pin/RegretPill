@@ -839,15 +839,15 @@ internal static class TemplateValidationTests
             return await s.Restore(["Backpack"]);
         }
 
-        check(Code(await FoldedReply(p => p.ExtensionData["SizeReduceDown"] = 1, 1, 2)) == "ok",
+        check(Code(await FoldedReply(p => p.ExtensionData!["SizeReduceDown"] = 1, 1, 2)) == "ok",
             "folded item with SizeReduceDown fits grid bottom using reduced height");
         check(Code(await FoldedReply(
-                p => p.ExtensionData["SizeReduceDown"] = JsonSerializer.SerializeToElement(1), 1, 2)) == "ok",
+                p => p.ExtensionData!["SizeReduceDown"] = JsonSerializer.SerializeToElement(1), 1, 2)) == "ok",
             "folded item reads SizeReduceDown from JsonElement");
         check(Code(await FoldedReply(
-                p => p.ExtensionData["SizeReduceDown"] = JsonNode.Parse("1")!, 1, 2)) == "ok",
+                p => p.ExtensionData!["SizeReduceDown"] = JsonNode.Parse("1")!, 1, 2)) == "ok",
             "folded item reads SizeReduceDown from JsonNode");
-        check(Code(await FoldedReply(p => p.ExtensionData["SizeReduceDown"] = 5, 1, 1)) == "invalid",
+        check(Code(await FoldedReply(p => p.ExtensionData!["SizeReduceDown"] = 5, 1, 1)) == "invalid",
             "folded height reduction clamps to 1 and still rejects grid overflow");
 
         using (var env = TestEnv.Create(json, runtime))
@@ -856,7 +856,7 @@ internal static class TemplateValidationTests
             var s = env.AddSession(standard);
             var bag = s.Fixture.Slot("Backpack");
             var itemProps = new TemplateItemProperties { Width = 2, Height = 2, Foldable = true };
-            itemProps.ExtensionData["SizeReduceDown"] = 1;
+            itemProps.ExtensionData!["SizeReduceDown"] = 1;
             var itemTpl = Template(env, itemProps);
             var siblingTpl = Template(env, new TemplateItemProperties { Width = 1, Height = 1 });
             var containerTpl = Template(env, new TemplateItemProperties
@@ -890,7 +890,7 @@ internal static class TemplateValidationTests
             var s = env.AddSession(standard);
             var bag = s.Fixture.Slot("Backpack");
             var itemProps = new TemplateItemProperties { Width = 2, Height = 2, Foldable = true };
-            itemProps.ExtensionData["SizeReduceDown"] = 1;
+            itemProps.ExtensionData!["SizeReduceDown"] = 1;
             var itemTpl = Template(env, itemProps);
             var containerTpl = Template(env, new TemplateItemProperties
             {
@@ -918,12 +918,12 @@ internal static class TemplateValidationTests
 
         check(Code(await FoldedReply(null, 1, 2)) == "invalid",
             "folded item missing SizeReduceDown keeps full height and conflicts");
-        check(Code(await FoldedReply(p => p.ExtensionData["SizeReduceDown"] = "bad", 1, 2)) == "invalid",
+        check(Code(await FoldedReply(p => p.ExtensionData!["SizeReduceDown"] = "bad", 1, 2)) == "invalid",
             "folded item invalid SizeReduceDown text is treated as zero");
-        check(Code(await FoldedReply(p => p.ExtensionData["SizeReduceDown"] = -2, 1, 2)) == "invalid",
+        check(Code(await FoldedReply(p => p.ExtensionData!["SizeReduceDown"] = -2, 1, 2)) == "invalid",
             "folded item negative SizeReduceDown is treated as zero");
         check(Code(await FoldedReply(
-                p => p.ExtensionData["SizeReduceDown"] = JsonSerializer.SerializeToElement(new { value = 1 }),
+                p => p.ExtensionData!["SizeReduceDown"] = JsonSerializer.SerializeToElement(new { value = 1 }),
                 1, 2)) == "invalid",
             "folded item non-numeric SizeReduceDown JSON value is treated as zero");
 
@@ -936,7 +936,7 @@ internal static class TemplateValidationTests
             {
                 Width = 4, Height = 2, Foldable = true, SizeReduceRight = 2
             };
-            itemProps.ExtensionData["SizeReduceDown"] = 1;
+            itemProps.ExtensionData!["SizeReduceDown"] = 1;
             var itemTpl = Template(env, itemProps);
             var containerTpl = Template(env, new TemplateItemProperties
             {
@@ -964,14 +964,14 @@ internal static class TemplateValidationTests
         check(Code(await FoldedReply(p =>
             {
                 p.Foldable = false;
-                p.ExtensionData["SizeReduceDown"] = 1;
+                p.ExtensionData!["SizeReduceDown"] = 1;
             }, 1, 2)) == "invalid",
             "non-foldable item ignores folded height reduction");
 
         check(Code(await FoldedReply(p =>
             {
                 p.FoldedSlot = "mod_folded";
-                p.ExtensionData["SizeReduceDown"] = 1;
+                p.ExtensionData!["SizeReduceDown"] = 1;
             }, 1, 2)) == "invalid",
             "folded item with FoldedSlot ignores height reduction");
 
@@ -984,7 +984,7 @@ internal static class TemplateValidationTests
             }, 0, 1)) == "invalid",
             "folded item with FoldedSlot ignores width reduction");
 
-        check(Code(await FoldedReply(p => p.ExtensionData["SizeReduceDown"] = 1, 0, 2,
+        check(Code(await FoldedReply(p => p.ExtensionData!["SizeReduceDown"] = 1, 0, 2,
                 rotation: ItemRotation.Vertical, cellsH: 1)) == "ok",
             "folded vertical item uses reduced height as width");
 
@@ -1077,7 +1077,7 @@ internal static class TemplateValidationTests
                     }
                 }
             };
-            itemProps.ExtensionData["SizeReduceDown"] = 2;
+            itemProps.ExtensionData!["SizeReduceDown"] = 2;
             var itemTpl = Template(env, itemProps, weaponBaseTpl);
             var childTpl = Template(env, new TemplateItemProperties
             {
@@ -1126,7 +1126,7 @@ internal static class TemplateValidationTests
                     }
                 }
             };
-            itemProps.ExtensionData["SizeReduceDown"] = 2;
+            itemProps.ExtensionData!["SizeReduceDown"] = 2;
             var itemTpl = Template(env, itemProps, weaponBaseTpl);
             var childTpl = Template(env, new TemplateItemProperties
             {
