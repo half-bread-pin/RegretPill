@@ -26,7 +26,7 @@ internal sealed class ConfigurationManagerAttributes
     public Action<ConfigEntryBase> CustomDrawer;
 }
 
-[BepInPlugin(Options.Id, "halfbreadpin-RegretPill", "1.0.1")]
+[BepInPlugin(Options.Id, "halfbreadpin-RegretPill", "1.0.2")]
 // Every await below captures the plugin's own MainThreadContext, whose queue the per-frame update
 // runs on the main thread. No SynchronizationContext installed by SPT or another plugin is relied on.
 [BepInDependency("com.sptushonka.core", ">=5.0.0 <=5.0.1")]

@@ -1,4 +1,4 @@
-# RegretPill 1.0.1
+# RegretPill 1.0.2
 
 [English](README.en.md) · [MIT 许可证](LICENSE)
 
@@ -20,7 +20,7 @@ RegretPill 在 PMC 战局开始时保存一份角色快照，包含物品、技�
 ## 安装
 
 1. 准备 SPT **5.0.0 或 5.0.1**（对应 EFT 1.3.5.1.48982）。仅支持 5.0.0 与 5.0.1 两个版本，其他 SPT 版本（包括 5.0.2 及之后的补丁版）不能使用。本机单人时将客户端和服务端放在同一个安装目录；需要 SPT 自带的 BepInEx、Configuration Manager、SPTushonka Core、SPTushonka Singleplayer 和服务端。无需额外安装其他模组。仅支持离线 SPT 环境。
-2. 关闭游戏和 SPT 服务端，备份角色。将 `RegretPill-1.0.1-SPT5.0.0-5.0.1.zip` 直接解压到含 `EscapeFromTarkov.exe` 的根目录，解压结果同时包含客户端和服务端插件，合并同名文件夹。
+2. 关闭游戏和 SPT 服务端，备份角色。将 `RegretPill-1.0.2-SPT5.0.0-5.0.1.zip` 直接解压到含 `EscapeFromTarkov.exe` 的根目录，解压结果同时包含客户端和服务端插件，合并同名文件夹。
 3. 确认以下两个 DLL 都在对应位置。必须配套使用。
    - `BepInEx/plugins/RegretPill/RegretPill.dll`：每名玩家的游戏目录。
    - `SPT_Runtime/user/mods/RegretPill/RegretPill.Server.dll`：共用的 SPT 服务端（本机主机即游戏目录，独立服务端即服务端目录）。

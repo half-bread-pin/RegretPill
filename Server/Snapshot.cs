@@ -328,15 +328,23 @@ internal sealed class QuestData
         }
         foreach (var (id, counter) in pending) counters.Add(id, counter);
         changes.Set(p.TaskConditionCounters, counters, v => p.TaskConditionCounters = v);
-        // Keep skipped tasks' variables from the current profile, then restore the snapshot's others.
-        // VisitAPI stores its variables under hashed ids that do not match the quest ids in skip,
-        // so a VisitAPI quest finished after capture and left untouched keeps all VisitAPI variables
-        // as they are; otherwise they roll back with the snapshot.
-        var variables = (p.Variables ?? []).Where(kv =>
-            skip.Contains(kv.Key) || (keepVisitApiVariables && story.VisitApiVariables.Contains(kv.Key)))
-            .ToDictionary();
+        // Variables of tasks left untouched stay as they are: the task ids in skip and every
+        // profile variable the kept tasks' rewards or quest dialogue write. VisitAPI quest
+        // variables follow their own rule, so a VisitAPI quest finished after capture and left
+        // untouched keeps all VisitAPI variables as they are under hashed ids that do not match
+        // the quest ids in skip; otherwise they roll back with the snapshot. All other variables
+        // are restored from the snapshot.
+        HashSet<MongoId> keptVariables = [];
+        foreach (var questId in skip)
+            if (!story.VisitApiQuests.Contains(questId) &&
+                story.QuestVariables.TryGetValue(questId, out var written))
+                keptVariables.UnionWith(written);
+        bool IsKept(MongoId id) =>
+            skip.Contains(id) || keptVariables.Contains(id) ||
+            (keepVisitApiVariables && story.VisitApiVariables.Contains(id));
+        var variables = (p.Variables ?? []).Where(kv => IsKept(kv.Key)).ToDictionary();
         foreach (var (id, value) in Variables ?? [])
-            if (!skip.Contains(id) && !(keepVisitApiVariables && story.VisitApiVariables.Contains(id)))
+            if (!IsKept(id))
                 variables[id] = value;
         changes.Set(p.Variables, variables, v => p.Variables = v);
         changes.Set(profile.DialogueProgress, Dialogue, v => profile.DialogueProgress = v);
@@ -438,6 +446,8 @@ internal sealed class StoryTemplates
     public HashSet<MongoId> VisitApiQuests { get; } = [];
     // Profile variables VisitAPI dialogue actions and quest rewards write, under hashed ids unrelated to quest ids.
     public HashSet<MongoId> VisitApiVariables { get; } = [];
+    // Profile variables a quest's rewards or its dialogue branches write, with the quests they belong to.
+    public Dictionary<MongoId, HashSet<MongoId>> QuestVariables { get; } = [];
 
     public static StoryTemplates Read(TemplateTable templates, LocationTable? locations)
     {
@@ -495,9 +505,11 @@ internal sealed class StoryTemplates
                             if (rewardItem is { Template.IsEmpty: false })
                                 Add(story.RewardQuests, rewardItem.Template, questId);
                     }
-                    else if (reward?.Type == RewardType.GlobalVariable &&
-                             story.VisitApiQuests.Contains(questId) && Id(reward.Target) is { } variable)
-                        story.VisitApiVariables.Add(variable);
+                    else if (reward?.Type == RewardType.GlobalVariable && Id(reward.Target) is { } variable)
+                    {
+                        if (story.VisitApiQuests.Contains(questId)) story.VisitApiVariables.Add(variable);
+                        Add(story.QuestVariables, questId, variable);
+                    }
                 }
             foreach (var (_, note) in quest.Notes ?? [])
                 if (Id(note?.ToString()) is { } noteId) Add(story.NoteQuests, noteId, questId);
@@ -523,6 +535,11 @@ internal sealed class StoryTemplates
                 }
             } while (added);
         }
+        // Profile variables written by a dialogue line, or reachable from it through SwitchDialog
+        // actions, belong to the quests the line references. A quest's dialogue id claims the
+        // variables reachable from the element it names.
+        if (templates.Dialogue?.Elements is { } dialogueElements)
+            ReadQuestDialogueVariables(story, templates.Quests, dialogueElements);
         // Only notes and tapes a quest condition asks for are ever looked up by who hands them out.
         foreach (var item in story.RewardQuests.Keys.Where(item => !story.ItemQuests.ContainsKey(item)).ToList())
             story.RewardQuests.Remove(item);
@@ -530,6 +547,162 @@ internal sealed class StoryTemplates
             foreach (var entry in location.Value?.Base?.ProfileProgressOptions?.SaveAchievementList ?? [])
                 if (Id(entry?.AchievementId) is { } achievement) story.EndingAchievements.Add(achievement);
         return story;
+    }
+
+    private static void ReadQuestDialogueVariables(StoryTemplates story,
+        Dictionary<MongoId, Quest>? quests, List<TraderDialogElement> elements)
+    {
+        // Index each dialogue element once: the profile variables its lines write and the
+        // dialogue elements its SwitchDialog actions lead to.
+        var direct = new Dictionary<MongoId, HashSet<MongoId>>();
+        var switches = new Dictionary<MongoId, HashSet<MongoId>>();
+        foreach (var element in elements)
+        {
+            if (element == null || element.Id.IsEmpty) continue;
+            if (!direct.TryGetValue(element.Id, out var variables)) direct[element.Id] = variables = [];
+            if (!switches.TryGetValue(element.Id, out var targets)) switches[element.Id] = targets = [];
+            foreach (var line in element.Lines ?? [])
+            {
+                if (line == null) continue;
+                foreach (var action in line.Actions ?? [])
+                {
+                    if (action == null) continue;
+                    if (ProfileVariable(action) is { IsEmpty: false } variable) variables.Add(variable);
+                    if (action.Type == "SwitchDialog" && action.DialogId is { IsEmpty: false } dialog)
+                        targets.Add(dialog);
+                }
+            }
+        }
+        var reachable = SwitchReachableVariables(direct, switches);
+        foreach (var element in elements)
+        {
+            if (element == null) continue;
+            foreach (var line in element.Lines ?? [])
+            {
+                if (line == null) continue;
+                HashSet<MongoId> referenced = [];
+                CollectQuestReferences(line.Trigger, referenced);
+                HashSet<MongoId> variables = [];
+                foreach (var action in line.Actions ?? [])
+                {
+                    if (action == null) continue;
+                    if (action.QuestId is { IsEmpty: false } questId) referenced.Add(questId);
+                    if (ProfileVariable(action) is { IsEmpty: false } variable) variables.Add(variable);
+                    if (action.Type == "SwitchDialog" && action.DialogId is { IsEmpty: false } dialog &&
+                        reachable.TryGetValue(dialog, out var switched))
+                        variables.UnionWith(switched);
+                }
+                if (referenced.Count == 0 || variables.Count == 0) continue;
+                foreach (var questId in referenced)
+                    foreach (var variable in variables)
+                        Add(story.QuestVariables, questId, variable);
+            }
+        }
+        if (quests == null) return;
+        foreach (var (questId, quest) in quests)
+        {
+            if (quest == null || quest.DialogueId is null) continue;
+            var dialogueId = quest.DialogueId.Value;
+            if (dialogueId.IsEmpty || !reachable.TryGetValue(dialogueId, out var variables)) continue;
+            foreach (var variable in variables)
+                Add(story.QuestVariables, questId, variable);
+        }
+    }
+
+    // Profile variables reachable from each dialogue element through SwitchDialog actions,
+    // including the element itself. Switch cycles are collapsed first so each element's set is built once.
+    private static Dictionary<MongoId, HashSet<MongoId>> SwitchReachableVariables(
+        Dictionary<MongoId, HashSet<MongoId>> direct, Dictionary<MongoId, HashSet<MongoId>> switches)
+    {
+        var edges = switches.ToDictionary(kv => kv.Key,
+            kv => kv.Value.Where(direct.ContainsKey).ToList());
+        var reverse = direct.Keys.ToDictionary(id => id, _ => new List<MongoId>());
+        foreach (var (from, targets) in edges)
+            foreach (var to in targets)
+                reverse[to].Add(from);
+
+        // Finishing order of the switch graph.
+        List<MongoId> order = [];
+        HashSet<MongoId> visited = [];
+        foreach (var start in direct.Keys)
+        {
+            if (!visited.Add(start)) continue;
+            var stack = new Stack<(MongoId Node, int Index)>();
+            stack.Push((start, 0));
+            while (stack.Count > 0)
+            {
+                var (node, index) = stack.Pop();
+                var targets = edges[node];
+                if (index < targets.Count)
+                {
+                    stack.Push((node, index + 1));
+                    var target = targets[index];
+                    if (visited.Add(target)) stack.Push((target, 0));
+                }
+                else
+                {
+                    order.Add(node);
+                }
+            }
+        }
+
+        // Strongly connected components in topological order, each starting with its own variables.
+        Dictionary<MongoId, int> component = [];
+        List<HashSet<MongoId>> componentVariables = [];
+        for (var i = order.Count - 1; i >= 0; i--)
+        {
+            var start = order[i];
+            if (component.ContainsKey(start)) continue;
+            var id = componentVariables.Count;
+            HashSet<MongoId> variables = [];
+            componentVariables.Add(variables);
+            component[start] = id;
+            var stack = new Stack<MongoId>();
+            stack.Push(start);
+            while (stack.Count > 0)
+            {
+                var node = stack.Pop();
+                variables.UnionWith(direct[node]);
+                foreach (var from in reverse[node])
+                    if (component.TryAdd(from, id)) stack.Push(from);
+            }
+        }
+
+        var componentEdges = componentVariables.Select(_ => new HashSet<int>()).ToList();
+        foreach (var (from, targets) in edges)
+        {
+            var fromComponent = component[from];
+            foreach (var to in targets)
+            {
+                var toComponent = component[to];
+                if (toComponent != fromComponent) componentEdges[fromComponent].Add(toComponent);
+            }
+        }
+        var closures = componentVariables.Select(variables => new HashSet<MongoId>(variables)).ToList();
+        for (var i = closures.Count - 1; i >= 0; i--)
+            foreach (var to in componentEdges[i])
+                closures[i].UnionWith(closures[to]);
+        return component.ToDictionary(kv => kv.Key, kv => closures[kv.Value]);
+    }
+
+    private static void CollectQuestReferences(TraderDialogTrigger? trigger, HashSet<MongoId> quests)
+    {
+        foreach (var group in trigger?.Conditions ?? [])
+            foreach (var condition in group?.Conditions ?? [])
+            {
+                if (condition is TraderDialogQuestStatusCondition status)
+                {
+                    if (!status.QuestId.IsEmpty) quests.Add(status.QuestId);
+                }
+                else if (condition is TraderDialogQuestConditionStatusCondition conditionStatus)
+                {
+                    if (!conditionStatus.QuestId.IsEmpty) quests.Add(conditionStatus.QuestId);
+                }
+                else if (condition is TraderDialogHasItemForHandoverCondition handover)
+                {
+                    if (!handover.QuestId.IsEmpty) quests.Add(handover.QuestId);
+                }
+            }
     }
 
     // Template data is text; an id that is not well formed takes part in nothing and stays null

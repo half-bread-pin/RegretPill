@@ -27,6 +27,7 @@ internal sealed class StoryTable
 
     private readonly Dictionary<MongoId, Quest> quests = [];
     private readonly List<EndingElement> endings = [];
+    private TraderDialogs? dialogue;
 
     public Quest Template(MongoId id)
     {
@@ -108,6 +109,21 @@ internal sealed class StoryTable
         return this;
     }
 
+    public StoryTable RewardsVariable(MongoId questId, string state, MongoId variable, string? target = null)
+    {
+        Reward(questId, state).Add(new Reward
+        {
+            Type = RewardType.GlobalVariable, Target = target ?? variable.ToString(), Value = 1
+        });
+        return this;
+    }
+
+    public StoryTable Dialogue(params TraderDialogElement[] elements)
+    {
+        dialogue = new TraderDialogs { Elements = [.. elements] };
+        return this;
+    }
+
     public StoryTable Hidden(MongoId questId) => Modify(questId, quest => quest.SecretQuest = true);
 
     public StoryTable Modify(MongoId questId, Action<Quest> change)
@@ -140,7 +156,8 @@ internal sealed class StoryTable
         return Activator.CreateInstance<TemplateTable>() with
         {
             Items = items, Quests = quests,
-            Endings = WithoutEndings ? null! : new EndingsResponse { Elements = endings }
+            Endings = WithoutEndings ? null! : new EndingsResponse { Elements = endings },
+            Dialogue = dialogue!
         };
     }
 

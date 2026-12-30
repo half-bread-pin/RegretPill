@@ -65,10 +65,10 @@ void Check(bool condition, string description)
 var metadata = new ModMetadata();
 Check(metadata.ModGuid == "com.halfbreadpin.regretpill" && metadata.Name == "RegretPill" &&
     metadata.Author == "halfbreadpin" && metadata.License == "MIT", "server identity and MIT license");
-Check(metadata.Version.ToString() == "1.0.1" && metadata.SptVersion.IsSatisfied("5.0.0") &&
+Check(metadata.Version.ToString() == "1.0.2" && metadata.SptVersion.IsSatisfied("5.0.0") &&
     metadata.SptVersion.IsSatisfied("5.0.1") && !metadata.SptVersion.IsSatisfied("4.1.7") &&
     !metadata.SptVersion.IsSatisfied("5.0.2") && !metadata.SptVersion.IsSatisfied("5.1.0"),
-    "mod 1.0.1 targets SPT 5.0.0 through 5.0.1");
+    "mod 1.0.2 targets SPT 5.0.0 through 5.0.1");
 using var resolver = new Mono.Cecil.DefaultAssemblyResolver();
 resolver.AddSearchDirectory(Path.GetFullPath(Path.Combine(runtime, "..", "BepInEx", "core")));
 using (var client = Mono.Cecil.AssemblyDefinition.ReadAssembly(clientPath,
@@ -78,7 +78,7 @@ using (var client = Mono.Cecil.AssemblyDefinition.ReadAssembly(clientPath,
     var info = plugin.CustomAttributes.Single(a => a.AttributeType.FullName == "BepInEx.BepInPlugin");
     Check(info.ConstructorArguments.Select(a => (string)a.Value).SequenceEqual(
         [metadata.ModGuid, metadata.Author + "-" + metadata.Name, metadata.Version.ToString()]) &&
-        metadata.Version.ToString() == "1.0.1",
+        metadata.Version.ToString() == "1.0.2",
         "compiled BepInPlugin attribute matches server GUID, author, name and version");
     var dependencies = plugin.CustomAttributes.Where(a => a.AttributeType.FullName == "BepInEx.BepInDependency")
         .Select(a => a.ConstructorArguments.Select(arg => arg.Value).ToArray()).ToList();
@@ -87,9 +87,9 @@ using (var client = Mono.Cecil.AssemblyDefinition.ReadAssembly(clientPath,
           new[] { "com.sptushonka.core", "com.sptushonka.singleplayer" }.All(guid => dependencies.Any(a =>
               (string)a[0]! == guid && a.Length > 1 && a[1] is string version && version == ">=5.0.0 <=5.0.1")),
         "client declares the SPT core and singleplayer dependencies at >=5.0.0 <=5.0.1 and Configuration Manager");
-    Check(client.Name.Version == new System.Version("1.0.1.0") &&
+    Check(client.Name.Version == new System.Version("1.0.2.0") &&
         client.Name.Version == typeof(ModMetadata).Assembly.GetName().Version,
-        "client and server DLL versions agree at 1.0.1");
+        "client and server DLL versions agree at 1.0.2");
 }
 var optionKeys = Options.Rows.Select(r => r.Key).ToList();
 Check(optionKeys.Distinct().Count() == optionKeys.Count &&

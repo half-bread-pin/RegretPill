@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
@@ -24,6 +25,12 @@ internal static class StoryStateTests
         await EntryNoQuestAsksForStays(json, standard, check);
         await StoryNoteMarkersFollowTheirQuests(json, standard, check);
         await KeptQuestsKeepTheirNotes(json, standard, check);
+        await QuestVariablesFollowKeptQuests(json, standard, check);
+        await ProtectedVariableStaysAbsent(json, standard, check);
+        await DialogueVariablesFollowKeptQuests(json, standard, check);
+        await SharedDialogueElementsAttributeVariables(json, standard, check);
+        await VisitApiEndingQuestFollowsVisitApiVariableRule(json, standard, check);
+        await DialogueVariablesTolerateMalformedTemplates(json, standard, check);
         await ReadObjectivesAreReplaced(json, standard, check);
         await EveryConditionGroupIsFollowed(json, standard, check);
         await EveryRewardStateIsFollowed(json, standard, check);
@@ -468,6 +475,295 @@ internal static class StoryStateTests
             "switch off, completed quests restored: the notes of the kept ending quest and chapter stay read, the restored quest's note is unread again");
     }
 
+    private static async Task QuestVariablesFollowKeptQuests(JsonUtil json, JsonNode standard,
+        Action<bool, string> check)
+    {
+        var kept = new MongoId();
+        var restored = new MongoId();
+        var rewardByState = StoryTable.RewardStates.ToDictionary(state => state, _ => new MongoId());
+        var restoredVariable = new MongoId();
+        void Build(StoryTable table, ModdedFixture f)
+        {
+            foreach (var state in StoryTable.RewardStates)
+                table.RewardsVariable(kept, state, rewardByState[state]);
+            table.RewardsVariable(restored, StoryTable.Success, restoredVariable);
+            QuestSeed.Seed(f.Pmc, kept, QuestStatusEnum.Started, 1, 2);
+            QuestSeed.Seed(f.Pmc, restored, QuestStatusEnum.Started, 3, 4);
+            f.Pmc.Variables![restoredVariable] = 3;
+        }
+        // Default: the quest finished after capture is kept, so its reward variables stay as written.
+        var rig = StoryRig.Create(json, standard, Build);
+        var p = rig.Pmc;
+        var shot = rig.F.Load(rig.Capture());
+        QuestSeed.Move(p, kept, QuestStatusEnum.Success);
+        QuestSeed.Move(p, restored, QuestStatusEnum.Fail);
+        foreach (var state in StoryTable.RewardStates)
+            p.Variables![rewardByState[state]] = 1;
+        p.Variables![restoredVariable] = 9;
+        await rig.Restore(shot);
+        check(QuestSeed.Moved(p, kept, QuestStatusEnum.Success, 1, 2) &&
+              QuestSeed.At(p, restored, QuestStatusEnum.Started, 3, 4) &&
+              StoryTable.RewardStates.All(state => p.Variables![rewardByState[state]] == 1),
+            "default restore keeps every reward variable of a task left untouched");
+        check(p.Variables![restoredVariable] == 3,
+            "a task's reward variable still rolls back when the task is restored");
+
+        // Completed quests restored: the quest is not kept and its reward variables follow the snapshot.
+        var reverted = StoryRig.Create(json, standard, Build);
+        var q = reverted.Pmc;
+        var revertedShot = reverted.F.Load(reverted.Capture());
+        QuestSeed.Move(q, kept, QuestStatusEnum.Success);
+        QuestSeed.Move(q, restored, QuestStatusEnum.Fail);
+        foreach (var state in StoryTable.RewardStates)
+            q.Variables![rewardByState[state]] = 1;
+        q.Variables![restoredVariable] = 9;
+        await reverted.Restore(revertedShot, restoreCompletedQuests: true);
+        check(QuestSeed.At(q, kept, QuestStatusEnum.Started, 1, 2) &&
+              QuestSeed.At(q, restored, QuestStatusEnum.Started, 3, 4) &&
+              StoryTable.RewardStates.All(state => !q.Variables!.ContainsKey(rewardByState[state])) &&
+              q.Variables![restoredVariable] == 3,
+            "restoring completed quests rolls reward variables back with their quests");
+    }
+
+    // A protected variable is taken from the current profile only, so removing it after capture
+    // does not bring the snapshot's value back.
+    private static async Task ProtectedVariableStaysAbsent(JsonUtil json, JsonNode standard,
+        Action<bool, string> check)
+    {
+        var kept = new MongoId();
+        var protectedVariable = new MongoId();
+        var rig = StoryRig.Create(json, standard, (table, f) =>
+        {
+            table.RewardsVariable(kept, StoryTable.Success, protectedVariable);
+            QuestSeed.Seed(f.Pmc, kept, QuestStatusEnum.Started, 1, 2);
+            f.Pmc.Variables![protectedVariable] = 7;
+        });
+        var p = rig.Pmc;
+        var shot = rig.F.Load(rig.Capture());
+        QuestSeed.Move(p, kept, QuestStatusEnum.Success);
+        p.Variables!.Remove(protectedVariable);
+        await rig.Restore(shot);
+        check(QuestSeed.Moved(p, kept, QuestStatusEnum.Success, 1, 2) &&
+              shot.Tasks!.Variables!.ContainsKey(protectedVariable) &&
+              !p.Variables!.ContainsKey(protectedVariable),
+            "a protected snapshot variable stays absent when the current profile lacks it");
+    }
+
+    private static async Task DialogueVariablesFollowKeptQuests(JsonUtil json, JsonNode standard,
+        Action<bool, string> check)
+    {
+        var kept = new MongoId();
+        var restored = new MongoId();
+        var questDialog = new MongoId();
+        var actionQuest = new MongoId();
+        var branchVariable = new MongoId();
+        var nestedVariable = new MongoId();
+        var directKeptVariable = new MongoId();
+        var directRestoredVariable = new MongoId();
+        var restoredDialogVariable = new MongoId();
+        var questDialogVariable = new MongoId();
+        var questDialogNestedVariable = new MongoId();
+        var actionQuestVariable = new MongoId();
+        var visit = new MongoId();
+        var branch = new MongoId();
+        var nested = new MongoId();
+        var direct = new MongoId();
+        var restoredVisit = new MongoId();
+        var restoredBranch = new MongoId();
+        var questElement = new MongoId();
+        var questNested = new MongoId();
+        var actionElement = new MongoId();
+        void Build(StoryTable table, ModdedFixture f)
+        {
+            table.Dialogue(
+                DialogueElement(visit, DialogueLine(
+                    DialogueTrigger(QuestStatus(kept), VariableValue(branchVariable)),
+                    SwitchTo(branch))),
+                DialogueElement(branch, DialogueLine(null, SetProfileVariable(branchVariable), SwitchTo(nested))),
+                DialogueElement(nested, DialogueLine(null, SetProfileVariable(nestedVariable), SwitchTo(branch))),
+                DialogueElement(direct,
+                    DialogueLine(DialogueTrigger(QuestConditionStatus(restored)), SetProfileVariable(directRestoredVariable)),
+                    DialogueLine(DialogueTrigger(QuestStatus(kept)), SetProfileVariable(directKeptVariable))),
+                DialogueElement(restoredVisit, DialogueLine(
+                    DialogueTrigger(QuestStatus(restored)), SwitchTo(restoredBranch))),
+                DialogueElement(restoredBranch, DialogueLine(null, SetProfileVariable(restoredDialogVariable))),
+                DialogueElement(questElement, DialogueLine(
+                    null, SetProfileVariable(questDialogVariable), SwitchTo(questNested))),
+                DialogueElement(questNested, DialogueLine(null, SetProfileVariable(questDialogNestedVariable))),
+                DialogueElement(actionElement, DialogueLine(
+                    null, DialogueAction("AcceptQuest", questId: actionQuest), SetProfileVariable(actionQuestVariable))));
+            table.Template(kept);
+            table.Template(restored);
+            table.Template(actionQuest);
+            table.Modify(questDialog, quest => quest.DialogueId = questElement);
+            QuestSeed.Seed(f.Pmc, kept, QuestStatusEnum.Started, 1, 2);
+            QuestSeed.Seed(f.Pmc, restored, QuestStatusEnum.Started, 3, 4);
+            QuestSeed.Seed(f.Pmc, questDialog, QuestStatusEnum.Started, 5, 6);
+            QuestSeed.Seed(f.Pmc, actionQuest, QuestStatusEnum.Started, 7, 8);
+            f.Pmc.Variables![directRestoredVariable] = 0;
+            f.Pmc.Variables[restoredDialogVariable] = 0;
+        }
+        var rig = StoryRig.Create(json, standard, Build);
+        var p = rig.Pmc;
+        var shot = rig.F.Load(rig.Capture());
+        QuestSeed.Move(p, kept, QuestStatusEnum.Success);
+        QuestSeed.Move(p, restored, QuestStatusEnum.Fail);
+        QuestSeed.Move(p, questDialog, QuestStatusEnum.Success);
+        QuestSeed.Move(p, actionQuest, QuestStatusEnum.Success);
+        p.Variables![branchVariable] = 1;
+        p.Variables[nestedVariable] = 1;
+        p.Variables[directKeptVariable] = 1;
+        p.Variables[directRestoredVariable] = 1;
+        p.Variables[restoredDialogVariable] = 1;
+        p.Variables[questDialogVariable] = 1;
+        p.Variables[questDialogNestedVariable] = 1;
+        p.Variables[actionQuestVariable] = 1;
+        await rig.Restore(shot);
+        check(QuestSeed.Moved(p, kept, QuestStatusEnum.Success, 1, 2) &&
+              QuestSeed.Moved(p, questDialog, QuestStatusEnum.Success, 5, 6) &&
+              QuestSeed.Moved(p, actionQuest, QuestStatusEnum.Success, 7, 8) &&
+              QuestSeed.At(p, restored, QuestStatusEnum.Started, 3, 4),
+            "default restore keeps the quests finished after capture and restores the other");
+        check(p.Variables![branchVariable] == 1 && p.Variables[nestedVariable] == 1 &&
+              p.Variables[directKeptVariable] == 1 && p.Variables[questDialogVariable] == 1 &&
+              p.Variables[questDialogNestedVariable] == 1 && p.Variables[actionQuestVariable] == 1,
+            "default restore keeps dialogue variables of a quest left untouched through switches, nested switches, a quest dialogue id and quest actions");
+        check(p.Variables![directRestoredVariable] == 0 && p.Variables[restoredDialogVariable] == 0,
+            "default restore rolls back dialogue variables of a quest it restores");
+    }
+
+    // Dialogue elements with the same id are merged into one index entry: both physical elements
+    // contribute their lines, and a shared element belongs to every quest that names it.
+    private static async Task SharedDialogueElementsAttributeVariables(JsonUtil json, JsonNode standard,
+        Action<bool, string> check)
+    {
+        var switchQuest = new MongoId();
+        var firstSharedQuest = new MongoId();
+        var secondSharedQuest = new MongoId();
+        var entry = new MongoId();
+        var target = new MongoId();
+        var sharedElement = new MongoId();
+        var switchVariable1 = new MongoId();
+        var switchVariable2 = new MongoId();
+        var sharedVariable = new MongoId();
+        var handoverQuest = new MongoId();
+        var handoverElement = new MongoId();
+        var handoverVariable = new MongoId();
+        var rig = StoryRig.Create(json, standard, (table, _) =>
+        {
+            table.Dialogue(
+                DialogueElement(entry, DialogueLine(
+                    DialogueTrigger(HandoverQuest(switchQuest)), SwitchTo(target))),
+                DialogueElement(target, DialogueLine(null, SetProfileVariable(switchVariable1))),
+                DialogueElement(target, DialogueLine(null, SetProfileVariable(switchVariable2))),
+                DialogueElement(sharedElement, DialogueLine(null, SetProfileVariable(sharedVariable))),
+                DialogueElement(handoverElement, DialogueLine(
+                    DialogueTrigger(HandoverQuest(handoverQuest)), SetProfileVariable(handoverVariable))));
+            table.Template(switchQuest);
+            table.Template(firstSharedQuest);
+            table.Template(secondSharedQuest);
+            table.Modify(firstSharedQuest, quest => quest.DialogueId = sharedElement);
+            table.Modify(secondSharedQuest, quest => quest.DialogueId = sharedElement);
+        });
+        var story = rig.Story;
+        check(story.QuestVariables.TryGetValue(switchQuest, out var switched) &&
+              switched.SetEquals([switchVariable1, switchVariable2]),
+            "a SwitchDialog target id shared by two dialogue elements contributes profile variables from both, and a handover condition references its quest");
+        check(story.QuestVariables.TryGetValue(firstSharedQuest, out var firstShared) &&
+              firstShared.SetEquals([sharedVariable]) &&
+              story.QuestVariables.TryGetValue(secondSharedQuest, out var secondShared) &&
+              secondShared.SetEquals([sharedVariable]),
+            "a dialogue element shared by two quests attributes its variables to both");
+        check(story.QuestVariables.TryGetValue(handoverQuest, out var handover) &&
+              handover.SetEquals([handoverVariable]),
+            "a handover condition trigger references its quest for dialogue variables");
+    }
+
+    // An ending quest kept with the ending switch off follows the VisitAPI variable rule rather
+    // than the kept quest rule, because VisitAPI gating is owned by the VisitAPI rule alone.
+    private static async Task VisitApiEndingQuestFollowsVisitApiVariableRule(JsonUtil json, JsonNode standard,
+        Action<bool, string> check)
+    {
+        var story = new EndingStory();
+        var cast = new Cast(new MongoId(), new MongoId());
+        var rewardVariable = new MongoId();
+        var rig = StoryRig.Create(json, standard, (table, f) =>
+        {
+            EndingCast.Build(table, story);
+            table.Template(cast.Regular);
+            table.Template(cast.Changed);
+            table.Modify(story.End1, quest =>
+                quest.ExtensionData!["visitapi"] = JsonSerializer.SerializeToElement(new { }));
+            table.RewardsVariable(story.End1, StoryTable.Success, rewardVariable);
+            EndingCast.Seed(f.Pmc, story, cast);
+            f.Pmc.Variables![rewardVariable] = 0;
+        }, EndingCast.MapRulesOf(story));
+        var p = rig.Pmc;
+        var shot = rig.F.Load(rig.Capture());
+        p.Variables![rewardVariable] = 1;
+        await rig.Restore(shot, restoreEnding: false);
+        check(QuestSeed.At(p, story.End1, QuestStatusEnum.Started, 5, 6) &&
+              p.Variables![rewardVariable] == 0,
+            "a VisitAPI ending quest kept with the ending switch off does not protect its reward variable");
+    }
+
+    private static async Task DialogueVariablesTolerateMalformedTemplates(JsonUtil json, JsonNode standard,
+        Action<bool, string> check)
+    {
+        var quest = new MongoId();
+        var valid = new MongoId();
+        var malformed = new MongoId();
+        var unused = new MongoId();
+        var dialogueId = new MongoId();
+        var rig = StoryRig.Create(json, standard, (table, _) =>
+        {
+            table.RewardsVariable(quest, StoryTable.Success, valid)
+                .RewardsVariable(quest, StoryTable.Success, malformed, "not-an-id");
+            table.Modify(quest, q => q.DialogueId = dialogueId);
+            table.Dialogue(
+                null!,
+                new TraderDialogElement
+                {
+                    Id = new MongoId(), IsStart = false, MainVariable = new MongoId(), MainTrader = new MongoId(),
+                    SubTraders = [], Lines = null!, StartPoints = [], LocalizationDictionary = []
+                },
+                DialogueElement(dialogueId,
+                    new TraderDialogLine
+                    {
+                        Id = new MongoId(), DialogSide = "Npc", IconType = "default",
+                        AnimationData = null!, Trigger = null!, Actions = null!
+                    },
+                    DialogueLine(null,
+                        null,
+                        new TraderDialogAction
+                        {
+                            Id = new MongoId(), Type = "SetVariable", SaveScope = "Profile", VariableId = null
+                        },
+                        new TraderDialogAction
+                        {
+                            Id = new MongoId(), Type = "SwitchDialog", DialogId = new MongoId()
+                        },
+                        SetProfileVariable(valid))),
+                DialogueElement(new MongoId(), DialogueLine(
+                    new TraderDialogTrigger { Type = "Or", Conditions = null! }, SetProfileVariable(unused))),
+                DialogueElement(new MongoId(), DialogueLine(
+                    new TraderDialogTrigger
+                    {
+                        Type = "Or",
+                        Conditions =
+                        [
+                            null!,
+                            new TraderDialogConditionGroup { Type = "Or", Conditions = null! },
+                            new TraderDialogConditionGroup { Type = "Or", Conditions = [null!] }
+                        ]
+                    }, SetProfileVariable(unused))));
+        });
+        var story = rig.Story;
+        check(story.QuestVariables.TryGetValue(quest, out var variables) &&
+              variables.SetEquals([valid]) && !variables.Contains(malformed) && !variables.Contains(unused),
+            "quest variable extraction ignores malformed rewards and dialogue elements, lines, actions and conditions");
+    }
+
     private static async Task ReadObjectivesAreReplaced(JsonUtil json, JsonNode standard, Action<bool, string> check)
     {
         var quest = new MongoId();
@@ -647,6 +943,70 @@ internal static class StoryStateTests
         }
         finally { Directory.SetCurrentDirectory(previous); }
     }
+
+    private static TraderDialogElement DialogueElement(MongoId id, params TraderDialogLine[] lines) => new()
+    {
+        Id = id,
+        IsStart = false,
+        MainVariable = new MongoId(),
+        MainTrader = new MongoId(),
+        SubTraders = [],
+        Lines = [.. lines],
+        StartPoints = [],
+        LocalizationDictionary = []
+    };
+
+    private static TraderDialogLine DialogueLine(TraderDialogTrigger? trigger, params TraderDialogAction?[] actions) => new()
+    {
+        Id = new MongoId(),
+        DialogSide = "Npc",
+        IconType = "default",
+        AnimationData = null!,
+        Trigger = trigger!,
+        Actions = actions.Select(action => action!).ToList()
+    };
+
+    private static TraderDialogTrigger DialogueTrigger(params TraderDialogCondition[] conditions) => new()
+    {
+        Type = "Or",
+        Conditions = [new TraderDialogConditionGroup { Type = "Or", Conditions = [.. conditions] }]
+    };
+
+    private static TraderDialogQuestStatusCondition QuestStatus(MongoId questId) => new()
+    {
+        Type = "QuestStatus", QuestId = questId, Status = []
+    };
+
+    private static TraderDialogQuestConditionStatusCondition QuestConditionStatus(MongoId questId) => new()
+    {
+        Type = "QuestConditionStatus", QuestId = questId, ConditionId = new MongoId(), Status = true
+    };
+
+    private static TraderDialogHasItemForHandoverCondition HandoverQuest(MongoId questId) => new()
+    {
+        Type = "HasItemForHandover", QuestId = questId, ConditionId = new MongoId(), Partial = false
+    };
+
+    private static TraderDialogVariableValueCondition VariableValue(MongoId variable) => new()
+    {
+        Type = "VariableValue", VariableId = variable, Value = 1, Operator = ">="
+    };
+
+    private static TraderDialogAction SetProfileVariable(MongoId variable) => new()
+    {
+        Id = new MongoId(), Type = "SetVariable", SaveScope = "Profile", VariableId = variable
+    };
+
+    private static TraderDialogAction SwitchTo(MongoId dialog) => new()
+    {
+        Id = new MongoId(), Type = "SwitchDialog", DialogId = dialog
+    };
+
+    private static TraderDialogAction DialogueAction(string type, MongoId? questId = null, MongoId? variable = null) => new()
+    {
+        Id = new MongoId(), Type = type, QuestId = questId, VariableId = variable,
+        SaveScope = variable == null ? null : "Profile"
+    };
 
     private static string? Code(string reply) => JsonNode.Parse(reply)?["Code"]?.GetValue<string>();
 }

@@ -1,4 +1,4 @@
-# RegretPill 1.0.1
+# RegretPill 1.0.2
 
 [简体中文](README.md) · [MIT license](LICENSE)
 
@@ -19,7 +19,7 @@ Theoretically compatible with most mods.
 ## Installation
 
 1. Prepare SPT **5.0.0 or 5.0.1** (corresponding to EFT 1.3.5.1.48982). Only 5.0.0 and 5.0.1 are supported; other SPT versions (including 5.0.2 and later patch releases) cannot be used. For local single-player, keep the client and server in the same installation directory; SPT's bundled BepInEx, Configuration Manager, SPTushonka Core, SPTushonka Singleplayer and server are required. No additional mods are needed. Offline SPT environments only.
-2. Close the game and SPT server and back up your character. Extract `RegretPill-1.0.1-SPT5.0.0-5.0.1.zip` directly into the root directory containing `EscapeFromTarkov.exe`; the extracted result contains both the client and server plugins; merge folders with the same name.
+2. Close the game and SPT server and back up your character. Extract `RegretPill-1.0.2-SPT5.0.0-5.0.1.zip` directly into the root directory containing `EscapeFromTarkov.exe`; the extracted result contains both the client and server plugins; merge folders with the same name.
 3. Confirm both DLLs are in their corresponding locations. They must be used together.
    - `BepInEx/plugins/RegretPill/RegretPill.dll`: every player's game directory.
    - `SPT_Runtime/user/mods/RegretPill/RegretPill.Server.dll`: the shared SPT server (the game directory for a local host, or the server directory for a separate server).
